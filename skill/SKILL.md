@@ -80,7 +80,7 @@ When a GPU job ends, its pod waits about a minute. A queued job with the **same 
 
 - `gq status <id>` (or `--json`) shows the state, reason, node, GPUs and exit code.
 - `gq logs <id> [-f] [--tail 100]` prints the log. Logs live in `$GQ_ROOT/jobs/<id>/log` (default `~/gq`).
-- `gq ps` shows recent jobs. Add `--json` for machine-readable output.
+- `gq ps` shows recent jobs. Add `--json` for machine-readable output, `--by-owner` to group them by the submitting session (owner) and folder.
 - Job output (`log`) is deleted a day after the job ends. Write anything you need to keep to your project directory from the program itself. `gq events --job <id>` keeps gq's record of the job (placement, start, end, exit code) for a year.
 - Exit codes of `gq run` and `gq wait`:
   - The job's own exit code when it ran.

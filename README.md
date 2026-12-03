@@ -188,7 +188,7 @@ RWX 볼륨이 하나도 없으면 `init`이 설정을 만들지 않고 이유를
 - **셸 rc:** `~/.bashrc`(있으면 `~/.zshrc`도)에 `. <root>/env.sh` 한 줄을 표식 주석과 함께 넣는다. 여러 번 실행해도 한 번만 들어간다.
   - rc 파일이 symlink면(다른 곳에서 관리하는 경우) 건드리지 않고 넣을 줄만 알려준다.
   - `--no-shell-rc`로 끄고, `--shell-rc FILE`로 넣을 파일을 바꾼다.
-- **Claude Code 설정:** `~/.claude/settings.json`에 `allow: Bash(gq *)`, `deny: Bash(kubectl *)`를 합친다. 처음 한 번 `settings.json.before-gq`로 백업하고, `--no-claude-settings`로 끈다.
+- **Claude Code 설정:** `~/.claude/settings.json`에 `allow: Bash(gq *)`, `deny: Bash(kubectl *)`와 모드를 불러오는 `env`(아래 "작업 상태를 세션 안에서 보기")를 합친다. 처음 한 번 `settings.json.before-gq`로 백업하고, `--no-claude-settings`로 끈다.
 
 **gqctl 자동완성 (노트북 PC):** `gqctl`도 탭 자동완성을 쓰려면 `~/.zshrc`(또는 `~/.bashrc`)에 다음 한 줄을 넣는다. 자동완성은 argparse 정의에서 생성되므로 옵션이 바뀌어도 따로 고칠 것이 없다.
 
@@ -263,17 +263,7 @@ Kubeflow 노트북 pod에는 보통 네임스페이스 편집 권한을 가진 �
 
 `mod/`는 Claude Code 모드다. 각 세션의 작업 폴더 아래에서 낸 gq 작업을 프롬프트 위에 한 줄씩 보여 주고(이름, 상태, 경과 시간, GPU), 상태 표시줄에 gq 전체 GPU 사용량과 이 프로젝트의 실행·대기 수를 띄운다. 이 세션이 지켜보던 작업이 끝나면 토스트로 알린다. 1분마다 `gq ps --json --under <세션 폴더>`와 `gq capacity --json`을 읽기만 한다.
 
-`gqctl install`이 모드를 `<root>/claude-plugin`에 복사한다. 노트북 터미널에서 한 번 등록한다.
-
-```bash
-claude plugin marketplace add <root>/claude-plugin
-```
-
-```bash
-claude plugin install gq-status@gq
-```
-
-그 뒤 새로 시작한 세션부터 보인다. 이미 열린 세션은 `/reload-plugins`로 불러온다. 다음 `gqctl install`이 폴더를 바꾸면 세션이 새로 시작할 때 새 버전을 읽는다. 표시줄과 프롬프트 위 줄을 그리는지는 클라이언트마다 다르니, 휴대폰(Remote Control)에서는 직접 확인한다.
+`gqctl install`이 모드를 `<root>/claude-plugin`에 복사하고, `~/.claude/settings.json`의 `env`에 `CLAUDE_CODE_PLUGIN_DIRS=<root>/claude-plugin`과 `CLAUDE_CODE_PLUGIN_DIR_WATCH=1`을 합친다. 따로 등록할 것은 없다. 설치 뒤 새로 시작한 세션부터 보이고, 그 세션들은 폴더를 지켜보므로 다음 `gqctl install`이 모드를 바꾸면 재시작이나 `/reload-plugins` 없이 바로 새 버전을 읽는다. 이 설정이 들어가기 전에 시작한 세션에는 붙지 않는다. 표시줄과 프롬프트 위 줄을 그리는지는 클라이언트마다 다르니, 휴대폰(Remote Control)에서는 직접 확인한다.
 
 ## 사용법
 
@@ -286,7 +276,7 @@ gq submit --gpus 2 --time 6h --name my-eval -- python eval.py --model llama3-8b 
 gq wait <id> --timeout 30m                               # 끝날 때까지 대기 (exit code = 작업 결과)
 gq logs <id> -f                                          # 로그 따라가기
 gq status <id>                                           # 상태 (--json 가능)
-gq ps                                                    # 최근 24시간 작업 (--all, --mine, --under DIR, --json)
+gq ps                                                    # 최근 24시간 작업 (--all, --mine, --under DIR, --by-owner: 낸 세션·폴더별로 묶기, --json)
 gq kill <id>                                             # 중지 (배열 그룹 id면 전체)
 ```
 

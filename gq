@@ -736,8 +736,9 @@ def cmd_ps(a):
             continue
         if a.mine and st.get("owner") != me:
             continue
-        if under:  # gqd's status.json drops cwd; request.json keeps it
-            cwd = st.get("cwd") or (read_json(os.path.join(job_dir(name), "request.json")) or {}).get("cwd") or ""
+        cwd = st.get("cwd") or (read_json(os.path.join(job_dir(name), "request.json")) or {}).get("cwd") or ""
+        st["cwd"] = cwd  # gqd's status.json drops cwd; request.json keeps it
+        if under:
             if cwd != under and not cwd.startswith(under + "/"):
                 continue
         sts.append(st)
@@ -755,7 +756,14 @@ def cmd_ps(a):
              free / 2**40))
     if any(s.get("backend") == "pod" and s.get("state") not in TERMINAL for s in sts):
         heartbeat_warning()
-    if sts:
+    if sts and a.by_owner:  # which session submitted what: one table per (owner, cwd)
+        groups = {}
+        for s in sts:
+            groups.setdefault((s.get("owner") or "?", s["cwd"] or "?"), []).append(s)
+        for (owner, cwd), g in sorted(groups.items()):
+            print("\n%s  %s" % (owner, cwd))
+            print_table(g)
+    elif sts:
         print_table(sts)
     else:
         print("(no jobs%s)" % ("" if a.all else " in the last 24h; --all shows older"))
@@ -861,6 +869,7 @@ def build_parser():
     p.add_argument("--all", action="store_true", help="include jobs that finished more than 24h ago")
     p.add_argument("--mine", action="store_true", help="only jobs with my owner ($GQ_OWNER)")
     p.add_argument("--under", metavar="DIR", help="only jobs submitted from DIR or below it")
+    p.add_argument("-o", "--by-owner", action="store_true", help="group by owner (the submitting session) and cwd")
     p = sub.add_parser("kill", help="stop a job or array group")
     p.add_argument("id")
     p = sub.add_parser("events", help="gq's own record: submits, placements, handoffs, pod lifetimes")

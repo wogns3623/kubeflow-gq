@@ -368,11 +368,18 @@ def render_rc_script(root, rc_files=None):
     return "\n".join(out) + "\n"
 
 
-# python3 for the notebook: merge the gq permission rules into Claude Code's settings.json.
+def mod_env(rootd):
+    # WATCH: Remote Control sessions are headless, and those watch a plugin folder only when asked.
+    return {"CLAUDE_CODE_PLUGIN_DIRS": rootd + "/claude-plugin", "CLAUDE_CODE_PLUGIN_DIR_WATCH": "1"}
+
+
+# python3 for the notebook: merge the gq permission rules into Claude Code's settings.json, and
+# (argv[3]) the env that loads the gq-status mod from its folder in every session.
 CLAUDE_SETTINGS_PY = r"""
 import json, os, shutil, sys
 p = sys.argv[1]
 rules = json.loads(sys.argv[2])
+env = json.loads(sys.argv[3]) if len(sys.argv) > 3 else {}
 s = {}
 if os.path.exists(p):
     try:
@@ -388,6 +395,12 @@ for key, wanted in rules.items():
     for r in wanted:
         if r not in lst:
             lst.append(r); changed = True
+for key, val in env.items():
+    cur = s.setdefault("env", {}).get(key, "")
+    if key == "CLAUDE_CODE_PLUGIN_DIRS":  # a path list: keep the user's own folders
+        val = cur if val in cur.split(":") else ":".join([d for d in cur.split(":") if d] + [val])
+    if cur != val:
+        s["env"][key] = val; changed = True
 if changed:
     os.makedirs(os.path.dirname(p), exist_ok=True)
     json.dump(s, open(p + ".tmp", "w"), indent=2); os.replace(p + ".tmp", p)
@@ -519,8 +532,8 @@ def cmd_install(a):
     nb_exec(ns, pod, ctr, ["mkdir", "-p", rootd + "/bin", rootd + "/spool", rootd + "/jobs", skills])
     kubectl("cp", os.path.join(HERE, "gq"), "%s/%s:%s/bin/gq" % (ns, pod, rootd), "-c", ctr)
     kubectl("cp", os.path.join(HERE, "skill", "SKILL.md"), "%s/%s:%s/SKILL.md" % (ns, pod, skills), "-c", ctr)
-    # The Claude Code mod (README: 작업 상태를 세션 안에서 보기). A folder marketplace is read in place,
-    # so replacing the folder updates every session that installed it on its next start.
+    # The Claude Code mod (README: 작업 상태를 세션 안에서 보기). Sessions load it from this folder
+    # (CLAUDE_CODE_PLUGIN_DIRS, below) and watch it, so replacing it reloads the mod in running sessions.
     nb_exec(ns, pod, ctr, ["rm", "-rf", rootd + "/claude-plugin"])
     kubectl("cp", os.path.join(HERE, "mod"), "%s/%s:%s/claude-plugin" % (ns, pod, rootd), "-c", ctr)
     nb_exec(ns, pod, ctr, ["chmod", "755", rootd + "/bin/gq"])
@@ -538,11 +551,14 @@ def cmd_install(a):
                 print("  shell rc: " + ln.lower().replace("_", " "))
     if not a.no_claude_settings:
         out = nb_exec(ns, pod, ctr, ["python3", "-", posixpath.join(claude_dir, "settings.json"),
-                                     json.dumps(CLAUDE_RULES)], stdin=CLAUDE_SETTINGS_PY).strip()
-        print("  claude settings: %s (allow gq, deny kubectl; backup *.before-gq)" % out.lower().replace("_", " "))
+                                     json.dumps(CLAUDE_RULES), json.dumps(mod_env(rootd))],
+                      stdin=CLAUDE_SETTINGS_PY).strip()
+        print("  claude settings: %s (allow gq, deny kubectl, load the gq-status mod; backup *.before-gq)"
+              % out.lower().replace("_", " "))
+    else:
+        print("job status in Claude Code: add to the env block of ~/.claude/settings.json: %s"
+              % json.dumps(mod_env(rootd)))
     print("open a new terminal in the notebook (or `source ~/.bashrc`) to pick up gq")
-    print("job status in Claude Code (once, in the notebook): claude plugin marketplace add %s/claude-plugin"
-          " && claude plugin install gq-status@gq" % rootd)
     return 0
 
 

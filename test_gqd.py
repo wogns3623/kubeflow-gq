@@ -435,6 +435,7 @@ def test_end_to_end():
         here = json.loads(run_gq("ps", "--json", "--under", os.getcwd())[1])
         assert {s["id"] for s in here} >= set(out["tasks"])
         assert json.loads(run_gq("ps", "--json", "--under", os.path.join(os.getcwd(), "elsewhere"))[1]) == []
+        assert "%s  %s" % (ps[0]["owner"], ps[0]["cwd"]) in run_gq("ps", "--by-owner")[1]
         run_gq("kill", out["id"])
         d.loop_once()
         assert all(status(t)["state"] == "killed" for t in out["tasks"])
@@ -774,14 +775,17 @@ def test_gqctl_notebook_side_scripts():
         assert res == [root, "1"], res
         # Claude settings: created, merged into existing (with one backup), idempotent, unparseable left alone
         sp = os.path.join(home, ".claude", "settings.json")
-        run_py = lambda: subprocess.run(["python3", "-", sp, json.dumps(gqctl.CLAUDE_RULES)],
+        run_py = lambda: subprocess.run(["python3", "-", sp, json.dumps(gqctl.CLAUDE_RULES),
+                                         json.dumps(gqctl.mod_env("/gq"))],
                                         input=gqctl.CLAUDE_SETTINGS_PY, text=True, capture_output=True, check=True).stdout
         assert run_py().startswith("UPDATED")
-        json.dump({"model": "x", "permissions": {"allow": ["Bash(ls *)"], "deny": []}}, open(sp, "w"))
+        json.dump({"model": "x", "permissions": {"allow": ["Bash(ls *)"], "deny": []},
+                   "env": {"CLAUDE_CODE_PLUGIN_DIRS": "/mine"}}, open(sp, "w"))
         assert run_py().startswith("UPDATED") and run_py().startswith("PRESENT")
         merged = json.load(open(sp))
         assert merged["model"] == "x" and merged["permissions"]["allow"] == ["Bash(ls *)", "Bash(gq *)"]
         assert merged["permissions"]["deny"] == ["Bash(kubectl *)"] and os.path.exists(sp + ".before-gq")
+        assert merged["env"] == {"CLAUDE_CODE_PLUGIN_DIRS": "/mine:/gq/claude-plugin", "CLAUDE_CODE_PLUGIN_DIR_WATCH": "1"}
         open(sp, "w").write("{not json")
         assert run_py().startswith("SKIP_UNPARSEABLE") and open(sp).read() == "{not json"
     finally:
